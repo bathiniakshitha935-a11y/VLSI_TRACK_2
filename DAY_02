@@ -1,0 +1,259 @@
+# Day 2 – RISC-V ABI and C/Assembly Programming
+
+## 1. Introduction
+
+Day 2 builds on the architecture fundamentals from Day 1. It focuses on the Application Binary Interface (ABI), function-call conventions and communication between C code and RISC-V assembly.
+
+The ABI defines conventions that allow separately compiled functions and programs to work together. These conventions include register usage, argument passing, return values, stack alignment and data layout.
+
+## 2. Learning objectives
+
+By the end of this session, I should be able to:
+
+- Explain why an ABI is needed.
+- Identify caller-saved and callee-saved registers.
+- Explain how arguments and return values are passed.
+- Recognise common RISC-V instruction formats.
+- Write a small assembly function.
+- Call an assembly function from a C program.
+- Compile, inspect and simulate the combined program.
+
+## 3. What is an ABI?
+
+ABI stands for **Application Binary Interface**. It specifies low-level rules that compiled program components follow when interacting.
+
+The RISC-V ABI defines, among other things:
+
+- Which registers carry function arguments.
+- Which registers carry return values.
+- Which registers a called function must preserve.
+- How the stack is used and aligned.
+- How data types and structures are represented at the binary interface.
+
+The ISA describes what instructions do. The ABI describes conventions that software components follow when using those instructions together.
+
+## 4. RISC-V register conventions
+
+The following table summarises the main integer-register roles under the standard RISC-V calling convention.
+
+| Registers | ABI names | Convention |
+|---|---|---|
+| x0 | zero | Constant zero |
+| x1 | ra | Return address; caller-saved |
+| x2 | sp | Stack pointer; preserved by callees |
+| x3 | gp | Global pointer; unallocatable for ordinary use |
+| x4 | tp | Thread pointer; unallocatable for ordinary use |
+| x5–x7 | t0–t2 | Temporary; caller-saved |
+| x8–x9 | s0–s1 | Saved; callee-saved |
+| x10–x17 | a0–a7 | Arguments; caller-saved |
+| x18–x27 | s2–s11 | Saved; callee-saved |
+| x28–x31 | t3–t6 | Temporary; caller-saved |
+
+### 4.1 Caller-saved registers
+
+A caller must assume that caller-saved registers may be changed by a function it calls. If the caller needs a value after the call, it must preserve that value itself.
+
+Common caller-saved registers include `ra`, `a0`–`a7` and `t0`–`t6`.
+
+### 4.2 Callee-saved registers
+
+A function that uses a callee-saved register must restore its original value before returning.
+
+The saved registers are `s0`–`s11`. The stack pointer must also be restored to its incoming value before a function returns.
+
+## 5. Passing arguments and returning values
+
+Under the standard integer calling convention:
+
+- The first integer or pointer arguments are passed in `a0`, `a1`, ... `a7`.
+- Integer return values are normally placed in `a0`; a second return-value register may be `a1`.
+- Additional arguments may be passed on the stack.
+- A function is commonly called with `call function_name`.
+- A function returns with `ret`, which is an assembler pseudo-instruction.
+
+For example, a function declared as:
+
+```c
+int add_numbers(int x, int y);
+```
+
+normally receives `x` in `a0`, `y` in `a1`, and returns its result in `a0`.
+
+## 6. Function-call flow
+
+A simplified function-call sequence is:
+
+1. The caller places arguments in the agreed argument registers.
+2. The caller executes a call instruction.
+3. The processor transfers control to the called function and records a return address.
+4. The called function performs its work.
+5. The function places its result in the return-value register.
+6. The function returns to the saved return address.
+
+A function that needs stack storage or callee-saved registers must create and restore an appropriate stack frame.
+
+## 7. RISC-V instruction formats
+
+The base RISC-V ISA uses several instruction encoding formats. Three common formats are:
+
+### 7.1 R-type
+
+Used by register-to-register operations such as `add`, `sub`, `and` and `or`.
+
+Typical fields: `opcode`, `rd`, `funct3`, `rs1`, `rs2`, `funct7`.
+
+### 7.2 I-type
+
+Used by immediate arithmetic, loads and certain control-flow instructions.
+
+Typical fields: `opcode`, `rd`, `funct3`, `rs1`, `immediate`.
+
+### 7.3 S-type
+
+Used by store instructions.
+
+Typical fields: `opcode`, `imm[4:0]`, `funct3`, `rs1`, `rs2`, `imm[11:5]`.
+
+The immediate value in S-type instructions is split across two parts of the instruction encoding.
+
+## 8. Practical experiment – assembly function called from C
+
+### Aim
+
+Create a RISC-V assembly function that adds two integer arguments. Call it from a C program, compile both source files and verify the returned value.
+
+### 8.1 Assembly source
+
+Save as `add_numbers.s`:
+
+```asm
+    .text
+    .align  2
+    .globl  add_numbers
+    .type   add_numbers, @function
+
+add_numbers:
+    add     a0, a0, a1
+    ret
+
+    .size add_numbers, .-add_numbers
+```
+
+Explanation:
+
+- `.text` places the function in the code section.
+- `.globl` makes the function symbol visible to the linker.
+- The first argument arrives in `a0`.
+- The second argument arrives in `a1`.
+- `add a0, a0, a1` adds the arguments and places the result in `a0`.
+- `ret` returns to the caller.
+
+This leaf function does not need a stack frame because it does not call another function or use callee-saved registers.
+
+### 8.2 C source
+
+Save as `main.c`:
+
+```c
+#include <stdio.h>
+
+extern int add_numbers(int x, int y);
+
+int main(void)
+{
+    int result = add_numbers(15, 27);
+    printf("Result = %d\n", result);
+    return 0;
+}
+```
+
+### 8.3 Compile and link
+
+For a Linux-targeting RISC-V toolchain:
+
+```bash
+riscv64-linux-gnu-gcc -Wall -Wextra -O0 \
+  -march=rv64gc -mabi=lp64d \
+  main.c add_numbers.s -o add_demo.elf
+```
+
+This command compiles the C and assembly files and links them into one executable. Use the ISA and ABI options supported by the toolchain installed in your lab.
+
+### 8.4 Run with Spike
+
+If the lab has Spike and its proxy kernel (`pk`) installed:
+
+```bash
+spike pk add_demo.elf
+```
+
+Expected program output:
+
+```text
+Result = 42
+```
+
+The output above is the expected result for the example. Capture your own terminal output after running the program.
+
+### 8.5 Inspect the function
+
+```bash
+riscv64-linux-gnu-objdump -d add_demo.elf
+```
+
+Find the `add_numbers` symbol in the disassembly. Depending on the assembler and toolchain, the `ret` pseudo-instruction will appear as its underlying return instruction.
+
+## 9. Practical experiment – inspect argument registers
+
+To understand the calling convention, inspect the generated assembly for the C call to `add_numbers(15, 27)`.
+
+Questions to investigate:
+
+1. How are the values 15 and 27 moved into argument registers?
+2. Which instruction transfers control to `add_numbers`?
+3. Which register contains the result after the addition?
+4. Which instruction returns control to `main`?
+
+Record the actual instructions shown by your compiler. Compiler output can differ with optimisation level and toolchain version.
+
+## 10. Build and simulation notes
+
+The commands in this README assume a Linux-targeting RISC-V cross-compiler and Spike's proxy kernel. Some labs instead use a bare-metal `riscv64-unknown-elf-gcc` toolchain with a startup file and linker script. In that environment, the build and run commands are different.
+
+Before running the examples, check:
+
+```bash
+riscv64-linux-gnu-gcc --version
+spike --help
+```
+
+If your installed compiler has a different name, use the command specified by your instructor. Do not mix a bare-metal ELF with a Linux proxy-kernel run command.
+
+## 11. Practical checklist
+
+- [ ] Create `main.c`.
+- [ ] Create `add_numbers.s`.
+- [ ] Compile and link both files for the RISC-V target.
+- [ ] Run the executable using the simulator setup provided by the lab.
+- [ ] Confirm the result is 42.
+- [ ] Inspect the disassembly.
+- [ ] Identify the argument, result and return-address registers.
+- [ ] Capture your own build and execution screenshots.
+
+## 12. Observations
+
+Complete this section after performing the practical:
+
+- Compiler and version:
+- Target ISA and ABI:
+- Assembler file used:
+- Compile/link command:
+- Simulator command:
+- Output observed:
+- Instructions identified in disassembly:
+- How `a0` and `a1` were used:
+- Errors and solutions:
+
+## 13. Conclusion
+
+In this session, I studied the RISC-V ABI and the conventions used when functions call one another. I used the argument registers to pass values from C to an assembly function and returned the result through `a0`. This practical demonstrates how C and assembly code can work together when they follow the same ABI.
