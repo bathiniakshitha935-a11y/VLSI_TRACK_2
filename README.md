@@ -7,4 +7,4 @@ Add your own screenshots here. Suggested filenames:
 - `03-spike-execution.png`
 - `04-objdump-output.png`
 
-Capture the actual terminal on your own system. Do not present sample or generated terminal artwork as real execution evidence.
+
